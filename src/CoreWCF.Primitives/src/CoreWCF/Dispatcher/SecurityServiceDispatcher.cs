@@ -420,16 +420,19 @@ namespace CoreWCF.Dispatcher
             catch (Exception securityException)
             {
                 await SendFaultIfRequiredAsync(securityException, requestContext, timeoutHelper.RemainingTime());
-                throw;
+                // TODO: remove comments
+                //throw;
+                return null;
             }
         }
 
         private async Task SendFaultIfRequiredAsync(Exception e, RequestContext innerContext, TimeSpan timeout)
         {
-            if (!_sendUnsecuredFaults)
-            {
-                return;
-            }
+            // TODO: remove comments
+            //if (!_sendUnsecuredFaults)
+            //{
+            //    return;
+            //}
             MessageFault fault = SecurityUtils.CreateSecurityMessageFault(e, SecurityProtocol.SecurityProtocolFactory.StandardsManager);
             if (fault == null)
             {
@@ -460,6 +463,12 @@ namespace CoreWCF.Dispatcher
         public override async Task DispatchAsync(RequestContext context)
         {
             SecurityRequestContext securedMessage = (SecurityRequestContext)(await ProcessReceivedRequestAsync(context));
+
+            // TODO: remove comments
+            if (securedMessage == null)
+                return;
+            //
+
             if (SecurityServiceDispatcher.SessionMode) // for SCT, sessiontoken is created so we channel the call to SecurityAuthentication and evevntually SecurityServerSession.
             {
                 IServiceChannelDispatcher serviceChannelDispatcher =
@@ -710,10 +719,12 @@ namespace CoreWCF.Dispatcher
                 (_, message) = _securityProtocol.SecureOutgoingMessage(message, _correlationState, token);
                 return _innerContext.ReplyAsync(message, token);
             }
-            else
-            {
-                return Task.CompletedTask;
-            }
+            //else
+            //{
+            //    return Task.CompletedTask;
+            //}
+
+            return _innerContext.ReplyAsync(null, token);
         }
     }
 }

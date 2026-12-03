@@ -45,8 +45,11 @@ namespace CoreWCF.Dispatcher
         }
 
         protected abstract void AddHeadersToMessage(Message message, MessageDescription messageDescription, object[] parameters, bool isRequest);
+
         protected abstract void SerializeBody(XmlDictionaryWriter writer, MessageVersion version, string action, MessageDescription messageDescription, object returnValue, object[] parameters, bool isRequest);
+
         protected abstract void GetHeadersFromMessage(Message message, MessageDescription messageDescription, object[] parameters, bool isRequest);
+
         protected abstract object DeserializeBody(XmlDictionaryReader reader, MessageVersion version, string action, MessageDescription messageDescription, object[] parameters, bool isRequest);
 
         protected virtual void WriteBodyAttributes(XmlDictionaryWriter writer, MessageVersion messageVersion)
@@ -65,6 +68,7 @@ namespace CoreWCF.Dispatcher
                 return null;
             }
         }
+
         internal string ReplyAction
         {
             get
@@ -320,6 +324,8 @@ namespace CoreWCF.Dispatcher
             AddHeadersToMessage(msg, ReplyDescription, parts, false /*isRequest*/);
             return msg;
         }
+
+        //public abstract Task SerializeBodyAsync(XmlDictionaryWriter writer, MessageVersion version, string action, MessageDescription messageDescription, object returnValue, object[] parameters, bool isRequest);
 
         private void SetupStreamAndMessageDescription(bool isRequest, out StreamFormatter streamFormatter, out MessageDescription messageDescription)
         {

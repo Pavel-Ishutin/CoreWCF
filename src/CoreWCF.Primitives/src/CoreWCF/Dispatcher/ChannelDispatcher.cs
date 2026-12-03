@@ -28,7 +28,9 @@ namespace CoreWCF.Dispatcher
         private int _maxPendingReceives;
         private bool _includeExceptionDetailInFaults;
 
-        //ServiceThrottle serviceThrottle;
+        // Added
+        private ServiceThrottle _serviceThrottle;
+
         // TODO: _session is needed when implementing clean shutdown codepath. See issue #282
         // private readonly bool _session;
         private SharedRuntimeState _shared;
@@ -70,7 +72,7 @@ namespace CoreWCF.Dispatcher
             //this.asynchronousTransactedAcceptEnabled = false;
             _receiveSynchronously = false;
             _sendAsynchronously = true;
-            //this.serviceThrottle = null;
+            _serviceThrottle = null;
             //transactionTimeout = TimeSpan.Zero;
             _maxPendingReceives = 1;
         }
@@ -146,18 +148,18 @@ namespace CoreWCF.Dispatcher
             }
         }
 
-        //public ServiceThrottle ServiceThrottle
-        //{
-        //    get
-        //    {
-        //        return this.serviceThrottle;
-        //    }
-        //    set
-        //    {
-        //        this.ThrowIfDisposedOrImmutable();
-        //        this.serviceThrottle = value;
-        //    }
-        //}
+        public ServiceThrottle ServiceThrottle
+        {
+            get
+            {
+                return _serviceThrottle;
+            }
+            set
+            {
+                ThrowIfDisposedOrImmutable();
+                _serviceThrottle = value;
+            }
+        }
 
         public bool ManualAddressing
         {

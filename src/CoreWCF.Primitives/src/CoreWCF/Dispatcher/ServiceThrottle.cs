@@ -23,7 +23,7 @@ namespace CoreWCF.Dispatcher
 
         internal ServiceThrottle(ServiceHostBase host)
         {
-            if (!((host != null)))
+            if (host == null)
             {
                 Fx.Assert("ServiceThrottle.ServiceThrottle: (host != null)");
                 throw DiagnosticUtility.ExceptionUtility.ThrowHelperArgumentNull(nameof(host));
@@ -31,7 +31,6 @@ namespace CoreWCF.Dispatcher
             _host = host;
             MaxConcurrentCalls = DefaultMaxConcurrentCallsCpuCount;
             MaxConcurrentSessions = DefaultMaxConcurrentSessionsCpuCount;
-
             IsActive = true;
         }
 
@@ -48,7 +47,7 @@ namespace CoreWCF.Dispatcher
                             FlowThrottle callsFt = new FlowThrottle(DefaultMaxConcurrentCallsCpuCount,
                                 MaxConcurrentCallsPropertyName, MaxConcurrentCallsConfigName);
 
-                            callsFt.SetRatio(RatioCallsToken);
+                            //callsFt.SetRatio(RatioCallsToken);
 
                             _calls = callsFt;
                         }
@@ -175,8 +174,7 @@ namespace CoreWCF.Dispatcher
                     {
                         if (_instanceContexts == null)
                         {
-                            FlowThrottle instanceContextsFt = new FlowThrottle(int.MaxValue,
-                                                                     MaxConcurrentInstancesPropertyName, MaxConcurrentInstancesConfigName);
+                            FlowThrottle instanceContextsFt = new FlowThrottle(int.MaxValue, MaxConcurrentInstancesPropertyName, MaxConcurrentInstancesConfigName);
                             instanceContextsFt.SetRatio(RatioInstancesToken);
 
                             //if (this.servicePerformanceCounters != null)
@@ -360,10 +358,7 @@ namespace CoreWCF.Dispatcher
 
         private void UpdateIsActive()
         {
-            IsActive = ((_dynamic != null) ||
-                             ((_calls != null) && (_calls.Capacity != int.MaxValue)) ||
-                             ((_sessions != null) && (_sessions.Capacity != int.MaxValue)) ||
-                             ((_instanceContexts != null) && (_instanceContexts.Capacity != int.MaxValue)));
+            IsActive = (_dynamic != null) || ((_calls != null) && (_calls.Capacity != int.MaxValue)) || ((_sessions != null) && (_sessions.Capacity != int.MaxValue)) || ((_instanceContexts != null) && (_instanceContexts.Capacity != int.MaxValue));
         }
 
         //internal void AcquiredCallsToken()
@@ -418,6 +413,12 @@ namespace CoreWCF.Dispatcher
             //{
             //    TD.ConcurrentSessionsRatio(count, MaxConcurrentSessions);
             //}
+        }
+
+        public int GetCallQueued()
+        {
+            var calls = _calls;
+            return calls != null ? calls._count : 0;
         }
     }
 }

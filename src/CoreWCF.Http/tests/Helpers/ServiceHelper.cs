@@ -119,7 +119,10 @@ namespace Helpers
             })
 #endif // DEBUG
             .UseKestrel(options =>
-            {
+                        {
+
+                            options.AllowSynchronousIO = true;
+
                     options.Listen(IPAddress.Loopback, 8080, listenOptions =>
                     {
                         if (Debugger.IsAttached)
@@ -127,7 +130,16 @@ namespace Helpers
                             listenOptions.UseConnectionLogging();
                         }
                     });
-                })
+
+                    //Added
+                    options.Listen(IPAddress.Any, 8006, listenOptions =>
+                                                             {
+                                                                 if (Debugger.IsAttached)
+                                                                 {
+                                                                     listenOptions.UseConnectionLogging();
+                                                                 }
+                                                             });
+})
             .UseStartup<TStartup>();
 
         public static IWebHostBuilder CreateWebHostBuilder(ITestOutputHelper outputHelper, Type startupType, [CallerMemberName] string callerMethodName = "") =>

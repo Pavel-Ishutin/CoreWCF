@@ -15,9 +15,9 @@ stages:
           targetFramework: 'net6.0'
           testArgs: ''
           additionalDotNetCoreSdk: '6.0.x'
-        Windows_net7.0:
+        Windows_net8.0:
           imageName: 'windows-latest'
-          targetFramework: 'net7.0'
+          targetFramework: 'net8.0'
           testArgs: ''
           additionalDotNetCoreSdk: ''          
         Windows_netfx:
@@ -30,9 +30,9 @@ stages:
           targetFramework: 'net6.0'
           testArgs: '--filter Category!=WindowsOnly'
           additionalDotNetCoreSdk: '6.0.x'
-        Linux_net7.0:
+        Linux_net8.0:
           imageName: 'ubuntu-latest'
-          targetFramework: 'net7.0'
+          targetFramework: 'net8.0'
           testArgs: '--filter Category!=WindowsOnly'
           additionalDotNetCoreSdk: ''          
     displayName: Test Release
@@ -47,10 +47,10 @@ stages:
         path: $(System.DefaultWorkingDirectory)/bin
 
     - task: UseDotNet@2
-      displayName: 'Use .NET 7.0 sdk'
+      displayName: 'Use .NET 8.0 sdk'
       inputs:
         packageType: sdk
-        version: '7.0.x'
+        version: '8.0.x'
         installationPath: $(Agent.ToolsDirectory)/dotnet
 
     - task: UseDotNet@2
@@ -92,9 +92,9 @@ stages:
           targetFramework: 'net6.0'
           testArgs: ''
           additionalDotNetCoreSdk: '6.0.x'
-        Windows_net7.0:
+        Windows_net8.0:
           imageName: 'windows-latest'
-          targetFramework: 'net7.0'
+          targetFramework: 'net8.0'
           testArgs: ''
           additionalDotNetCoreSdk: ''          
         Windows_netfx:
@@ -107,9 +107,9 @@ stages:
           targetFramework: 'net6.0'
           testArgs: '--filter Category!=WindowsOnly'
           additionalDotNetCoreSdk: '6.0.x'
-        Linux_net7.0:
+        Linux_net8.0:
           imageName: 'ubuntu-latest'
-          targetFramework: 'net7.0'
+          targetFramework: 'net8.0'
           testArgs: '--filter Category!=WindowsOnly'
           additionalDotNetCoreSdk: ''          
     displayName: Test Debug
@@ -124,10 +124,10 @@ stages:
         path: $(System.DefaultWorkingDirectory)/bin
 
     - task: UseDotNet@2
-      displayName: 'Use .NET 7.0 sdk'
+      displayName: 'Use .NET 8.0 sdk'
       inputs:
         packageType: sdk
-        version: '7.0.x'
+        version: '8.0.x'
         installationPath: $(Agent.ToolsDirectory)/dotnet
 
     - task: UseDotNet@2

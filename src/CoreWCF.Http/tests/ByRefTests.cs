@@ -96,6 +96,8 @@ namespace CoreWCF.Http.Tests
                 string resultC = "test3";
                 channel.SelectParam("test2", false, ref resultC, out string resultD);
 
+
+                ((IClientChannel)channel).Abort();
                 Assert.Equal("test2", resultD);
                 Assert.Equal("test3", resultC);
             }

@@ -31,13 +31,20 @@ namespace CoreWCF
         public event EventHandler<UnknownMessageReceivedEventArgs> UnknownMessageReceived;
 #pragma warning restore CS0067 // The event is never used
 
+
+        // added
+        private ServiceThrottle _serviceThrottle;
+
         protected ServiceHostBase()
         {
             InternalBaseAddresses = new UriSchemeKeyedCollection(ThisLock);
             ChannelDispatchers = new ChannelDispatcherCollection(this, ThisLock);
             _extensions = new ExtensionCollection<ServiceHostBase>(this, ThisLock);
             _instances = new InstanceContextManager(ThisLock);
+            _serviceThrottle = new ServiceThrottle(this);
         }
+
+        internal ServiceThrottle ServiceThrottle => _serviceThrottle;
 
         public ServiceAuthorizationBehavior Authorization
         {

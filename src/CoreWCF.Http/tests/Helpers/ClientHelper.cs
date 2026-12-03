@@ -4,6 +4,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Security.Cryptography;
 using System.ServiceModel;
 using System.ServiceModel.Channels;
@@ -15,6 +16,16 @@ namespace Helpers
     public static class ClientHelper
     {
         private static readonly TimeSpan s_debugTimeout = TimeSpan.FromMinutes(20);
+
+        public static System.ServiceModel.Channels.Binding GetBufferedModeCustomBinding()
+        {
+            var securityElement = System.ServiceModel.Channels.SecurityBindingElement.CreateUserNameOverTransportBindingElement();
+            var encodingElement = new System.ServiceModel.Channels.TextMessageEncodingBindingElement(MessageVersion.Soap11, Encoding.UTF8);
+            var transportElement = new System.ServiceModel.Channels.HttpTransportBindingElement { AuthenticationScheme = AuthenticationSchemes.Anonymous, AllowCookies = false, BypassProxyOnLocal = false, KeepAliveEnabled = true, TransferMode = TransferMode.Buffered };
+            var binding = new System.ServiceModel.Channels.CustomBinding(securityElement, encodingElement, transportElement);
+            ApplyDebugTimeouts(binding);
+            return binding;
+        }
 
         public static Binding GetBufferedModHttp1Binding()
         {

@@ -117,6 +117,8 @@ namespace CoreWCF.Channels
                 if (requestMessage != null)
                 {
                     requestMessage.Properties.Add("Microsoft.AspNetCore.Http.HttpContext", context);
+                    // TODO: Added
+                    //requestMessage.Properties.Add("_bufferManager_", _httpSettings.BufferManager);
                 }
 
                 await ChannelDispatcher.DispatchAsync(requestContext);

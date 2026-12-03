@@ -10,7 +10,7 @@ namespace CoreWCF.Dispatcher
     internal sealed class FlowThrottle
     {
         private int _capacity;
-        private int _count;
+        internal int _count;
         //private bool _warningIssued;
         private readonly int _warningRestoreLimit;
         private readonly object _mutex;
@@ -54,63 +54,69 @@ namespace CoreWCF.Dispatcher
             }
         }
 
+        private bool IsEnabled
+        {
+            get { return Capacity != int.MaxValue; }
+        }
+
         internal async ValueTask AcquireAsync()
         {
             TaskCompletionSource<object> tcs = null;
-            bool acquiredThrottle = true;
+            var acquiredThrottle = true;
 
-            lock (_mutex)
+            if (IsEnabled)
             {
-                if (_count < _capacity)
+                lock (_mutex)
                 {
-                    _count++;
-                }
-                else
-                {
-                    if (_waiters.Count == 0)
+                    if (_count < _capacity)
                     {
-                        //if (TD.MessageThrottleExceededIsEnabled())
-                        //{
-                        //    if (!this.warningIssued)
-                        //    {
-                        //        TD.MessageThrottleExceeded(this.propertyName, this.capacity);
-                        //        this.warningIssued = true;
-                        //    }
-                        //}
-                        //if (DiagnosticUtility.ShouldTraceWarning)
-                        //{
-                        //    string traceMessage;
-                        //    if (this.propertyName != null)
-                        //    {
-                        //        traceMessage = SR.GetString(SR.TraceCodeServiceThrottleLimitReached,
-                        //                         this.propertyName, this.capacity, this.configName);
-                        //    }
-                        //    else
-                        //    {
-                        //        traceMessage = SR.GetString(SR.TraceCodeServiceThrottleLimitReachedInternal,
-                        //                         this.capacity);
-                        //    }
-
-                        //    TraceUtility.TraceEvent(
-                        //        TraceEventType.Warning, TraceCode.ServiceThrottleLimitReached, traceMessage);
-
-                        //}
+                        _count++;
                     }
+                    else
+                    {
+                        if (_waiters.Count == 0)
+                        {
+                            //if (TD.MessageThrottleExceededIsEnabled())
+                            //{
+                            //    if (!this.warningIssued)
+                            //    {
+                            //        TD.MessageThrottleExceeded(this.propertyName, this.capacity);
+                            //        this.warningIssued = true;
+                            //    }
+                            //}
+                            //if (DiagnosticUtility.ShouldTraceWarning)
+                            //{
+                            //    string traceMessage;
+                            //    if (this.propertyName != null)
+                            //    {
+                            //        traceMessage = SR.GetString(SR.TraceCodeServiceThrottleLimitReached,
+                            //                         this.propertyName, this.capacity, this.configName);
+                            //    }
+                            //    else
+                            //    {
+                            //        traceMessage = SR.GetString(SR.TraceCodeServiceThrottleLimitReachedInternal,
+                            //                         this.capacity);
+                            //    }
 
-                    // To prevent the thread that's releasing a throttle being hijacked to run the continuations,
-                    // set the TaskCreationOptions to make the waiting method run on a new thread.
-                    tcs = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
-                    _waiters.Enqueue(tcs);
-                    acquiredThrottle = false;
+                            //    TraceUtility.TraceEvent(
+                            //        TraceEventType.Warning, TraceCode.ServiceThrottleLimitReached, traceMessage);
+
+                            //}
+                        }
+
+                        // To prevent the thread that's releasing a throttle being hijacked to run the continuations,
+                        // set the TaskCreationOptions to make the waiting method run on a new thread.
+                        tcs = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        _waiters.Enqueue(tcs);
+                        acquiredThrottle = false;
+                    }
                 }
 
                 _acquired?.Invoke();
                 _ratio?.Invoke(_count);
-            }
 
-            if (!acquiredThrottle && tcs != null)
-            {
-                _ = await tcs.Task;
+                if (!acquiredThrottle && tcs != null)
+                    _ = await tcs.Task;
             }
         }
 
@@ -142,10 +148,8 @@ namespace CoreWCF.Dispatcher
                 }
             }
 
-            if (next != null)
-            {
-                next.TrySetResult(null);
-            }
+            if (next != null)            
+                next.TrySetResult(null);            
 
             _released?.Invoke();
             _ratio?.Invoke(_count);

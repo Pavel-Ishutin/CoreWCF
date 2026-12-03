@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.IO;
 using System.Xml;
 using CoreWCF.Runtime;
 
@@ -16,7 +17,7 @@ namespace CoreWCF.Channels
         private RecycledMessageState _messageState;
         private readonly SynchronizedPool<RecycledMessageState> _messageStatePool;
 
-        public BufferedMessageData(SynchronizedPool<RecycledMessageState> messageStatePool)
+        protected BufferedMessageData(SynchronizedPool<RecycledMessageState> messageStatePool)
         {
             _messageStatePool = messageStatePool;
         }
@@ -35,10 +36,7 @@ namespace CoreWCF.Channels
 
         public abstract MessageEncoder MessageEncoder { get; }
 
-        private object ThisLock
-        {
-            get { return this; }
-        }
+        private object ThisLock => this;
 
         public void EnableMultipleUsers()
         {
@@ -66,12 +64,13 @@ namespace CoreWCF.Channels
         private void DoClose()
         {
             BufferManager.ReturnBuffer(_buffer.Array);
-            if (_outstandingReaders == 0)
-            {
-                BufferManager = null;
-                _buffer = new ArraySegment<byte>();
-                OnClosed();
-            }
+
+            if (_outstandingReaders != 0)
+                return;
+
+            BufferManager = null;
+            _buffer = new ArraySegment<byte>();
+            OnClosed();
         }
 
         public void DoReturnMessageState(RecycledMessageState messageState)
@@ -95,15 +94,12 @@ namespace CoreWCF.Channels
         public RecycledMessageState DoTakeMessageState()
         {
             RecycledMessageState messageState = _messageState;
-            if (messageState != null)
-            {
-                _messageState = null;
-                return messageState;
-            }
-            else
-            {
+
+            if (messageState == null)
                 return _messageStatePool.Take();
-            }
+
+            _messageState = null;
+            return messageState;
         }
 
         private XmlDictionaryReader DoTakeXmlReader()
@@ -115,14 +111,10 @@ namespace CoreWCF.Channels
 
         public XmlDictionaryReader GetMessageReader()
         {
-            if (_multipleUsers)
-            {
-                lock (ThisLock)
-                {
-                    return DoTakeXmlReader();
-                }
-            }
-            else
+            if (!_multipleUsers)
+                return DoTakeXmlReader();
+
+            lock (ThisLock)
             {
                 return DoTakeXmlReader();
             }
@@ -149,14 +141,10 @@ namespace CoreWCF.Channels
 
         public RecycledMessageState TakeMessageState()
         {
-            if (_multipleUsers)
-            {
-                lock (ThisLock)
-                {
-                    return DoTakeMessageState();
-                }
-            }
-            else
+            if (!_multipleUsers)
+                return DoTakeMessageState();
+
+            lock (ThisLock)
             {
                 return DoTakeMessageState();
             }
@@ -195,6 +183,50 @@ namespace CoreWCF.Channels
             {
                 DoReturnMessageState(messageState);
             }
+        }
+    }
+
+    internal sealed class EmptyStream : Stream
+    {
+        private EmptyStream()
+        {
+        }
+
+        public static EmptyStream Instance
+        {
+            get;
+        } = new EmptyStream();
+
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => 0;
+
+        public override long Position { get => 0; set => throw new NotImplementedException(); }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            return 0;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            return 0;
+        }
+
+        public override void SetLength(long value)
+        {
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
         }
     }
 }

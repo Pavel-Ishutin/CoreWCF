@@ -11,17 +11,18 @@ namespace CoreWCF.Channels
     {
         private int[] _sizeHistory;
         private int _sizeHistoryIndex;
-        private const int sizeHistoryCount = 4;
-        private const int expectedSizeVariance = 256;
+        private const int SizeHistoryCount = 4;
+        private const int ExpectedSizeVariance = 256;
         private readonly BufferManagerOutputStream _stream;
 
-        public BufferedMessageWriter()
+        protected BufferedMessageWriter()
         {
             _stream = new BufferManagerOutputStream(SRCommon.MaxSentMessageSizeExceeded);
             InitMessagePredictor();
         }
 
         protected abstract XmlDictionaryWriter TakeXmlWriter(Stream stream);
+
         protected abstract void ReturnXmlWriter(XmlDictionaryWriter writer);
 
         public ArraySegment<byte> WriteMessage(Message message, BufferManager bufferManager, int initialOffset, int maxSizeQuota)
@@ -81,7 +82,7 @@ namespace CoreWCF.Channels
         private void InitMessagePredictor()
         {
             _sizeHistory = new int[4];
-            for (int i = 0; i < sizeHistoryCount; i++)
+            for (int i = 0; i < SizeHistoryCount; i++)
             {
                 _sizeHistory[i] = 256;
             }
@@ -90,7 +91,7 @@ namespace CoreWCF.Channels
         private int PredictMessageSize()
         {
             int max = 0;
-            for (int i = 0; i < sizeHistoryCount; i++)
+            for (int i = 0; i < SizeHistoryCount; i++)
             {
                 if (_sizeHistory[i] > max)
                 {
@@ -98,13 +99,13 @@ namespace CoreWCF.Channels
                 }
             }
 
-            return max + expectedSizeVariance;
+            return max + ExpectedSizeVariance;
         }
 
         private void RecordActualMessageSize(int size)
         {
             _sizeHistory[_sizeHistoryIndex] = size;
-            _sizeHistoryIndex = (_sizeHistoryIndex + 1) % sizeHistoryCount;
+            _sizeHistoryIndex = (_sizeHistoryIndex + 1) % SizeHistoryCount;
         }
     }
 }

@@ -38,7 +38,7 @@ namespace CoreWCF.Channels
         {
             _settings = settings;
             _bufferManager = settings.BufferManager;
-            _messageEncoder = settings.MessageEncoderFactory.Encoder;
+            _messageEncoder = settings.MessageEncoderFactory.Encoder; // TODO: MaxReceivedMessageSize
             WebException = null;
             _isRequest = isRequest;
             _inputStream = null;
@@ -148,7 +148,7 @@ namespace CoreWCF.Channels
             }
             finally
             {
-                inputStream.Close();
+                await ((IAsyncDisposable)inputStream).DisposeAsync().ConfigureAwait(false);
             }
         }
 
@@ -210,6 +210,7 @@ namespace CoreWCF.Channels
         // used for buffered streaming
         internal async Task<ArraySegment<byte>> BufferMessageStreamAsync(Stream stream, BufferManager bufferManager, int maxBufferSize)
         {
+            // TODO: this buffer does not returns!!! VERIFY.
             byte[] buffer = bufferManager.TakeBuffer(ConnectionOrientedTransportDefaults.ConnectionBufferSize);
             int offset = 0;
             int currentBufferSize = Math.Min(buffer.Length, maxBufferSize);
@@ -530,18 +531,18 @@ namespace CoreWCF.Channels
             CleanupBuffer();
         }
 
-        public Task CloseAsync()
+        public async Task CloseAsync()
         {
             if (_isDisposed)
             {
-                return Task.CompletedTask;
+                return; // Task.CompletedTask;
             }
 
             try
             {
                 if (_outputStream != null)
                 {
-                    _outputStream.Close();
+                    await ((IAsyncDisposable)_outputStream).DisposeAsync().ConfigureAwait(false);
                 }
             }
             finally
@@ -549,7 +550,7 @@ namespace CoreWCF.Channels
                 CleanupBuffer();
             }
 
-            return Task.CompletedTask;
+            //return; // Task.CompletedTask;
         }
 
         private void CleanupBuffer()
@@ -678,7 +679,9 @@ namespace CoreWCF.Channels
 
         private Stream GetWrappedOutputStream()
         {
-            const int ChunkSize = 32768;    // buffer size used for synchronous writes
+            const int ChunkSize = 16384; //8192;
+            //const int ChunkSize = 32768;
+            //const int ChunkSize = 32768;    // buffer size used for synchronous writes
             // const int BufferSize = 16384;   // buffer size used for asynchronous writes
             // const int BufferCount = 4;      // buffer count used for asynchronous writes
 
@@ -770,7 +773,7 @@ namespace CoreWCF.Channels
                     ArraySegment<byte> buffer = SerializeBufferedMessage(_message);
 
                     Fx.Assert(buffer.Count != 0, "We should always have an entity body in this case...");
-                    await _outputStream.WriteAsync(buffer.Array, buffer.Offset, buffer.Count);
+                    await _outputStream.WriteAsync(buffer.Array, buffer.Offset, buffer.Count); // TODO: check token
                 }
                 else
                 {
@@ -792,7 +795,7 @@ namespace CoreWCF.Channels
             return new AspNetCoreHttpOutput(httpContext, settings, message, httpMethod);
         }
 
-        private class AspNetCoreHttpOutput : HttpOutput
+        private sealed class AspNetCoreHttpOutput : HttpOutput
         {
             private readonly HttpResponse _httpResponse;
             private readonly HttpContext _httpContext;
@@ -804,6 +807,9 @@ namespace CoreWCF.Channels
                 _httpResponse = httpContext.Response;
                 _httpContext = httpContext;
                 _httpMethod = httpMethod;
+
+                // TODO: added
+                message.Properties.Add("_bufferManager_", settings.BufferManager);
 
                 if (message.IsFault)
                 {
@@ -896,6 +902,13 @@ namespace CoreWCF.Channels
                             AddHeader(name, value);
                         }
                     }
+                }
+
+                if (_httpResponse.ContentType != null && _httpResponse.ContentType.StartsWith(@"multipart/related; type=""application/xop+xml"""))
+                {
+                    // For MTOM messages, add a MIME version header
+                    AddMimeVersion("1.0");
+                    message.Properties.Add("CoreWCF.Channel.MtomMessageEncoder.WriteMessageHeaders", false);
                 }
 
                 return result;

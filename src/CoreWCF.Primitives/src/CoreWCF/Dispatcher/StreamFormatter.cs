@@ -86,6 +86,24 @@ namespace CoreWCF.Dispatcher
             return streamValue;
         }
 
+        // Added
+        //private async Task<Stream> GetStreamAndWriteStartWrapperIfNecessaryAsync(XmlDictionaryWriter writer, object[] parameters, object returnValue)
+        //{
+        //    Stream streamValue = GetStreamValue(parameters, returnValue);
+        //    if (streamValue == null)
+        //    {
+        //        throw DiagnosticUtility.ExceptionUtility.ThrowHelperArgumentNull(PartName);
+        //    }
+
+        //    if (WrapperName != null)
+        //    {
+        //        await writer.WriteStartElementAsync(null, WrapperName, WrapperNamespace);
+        //    }
+
+        //    await writer.WriteStartElementAsync(null, PartName, PartNamespace);
+        //    return streamValue;
+        //}
+
         private void WriteEndWrapperIfNecessary(XmlDictionaryWriter writer)
         {
             writer.WriteEndElement();
@@ -266,7 +284,7 @@ namespace CoreWCF.Dispatcher
 
                     if (blockSize < 65536 && bytesRead == blockSize)
                     {
-                        blockSize = blockSize * 16;
+                        blockSize *= 16;
                         block = new byte[blockSize];
                     }
                 }
@@ -295,7 +313,7 @@ namespace CoreWCF.Dispatcher
                     if (bytesRead > 0)
                     {
                         // XmlDictionaryWriter has not implemented WriteBase64Async() yet.
-                        writer.WriteBase64(block, 0, bytesRead);
+                        writer.WriteBase64(block, 0, bytesRead); // replaced with async
                     }
                     else
                     {
@@ -304,7 +322,7 @@ namespace CoreWCF.Dispatcher
 
                     if (blockSize < 65536 && bytesRead == blockSize)
                     {
-                        blockSize = blockSize * 16;
+                        blockSize *= 16;
                         block = new byte[blockSize];
                     }
                 }

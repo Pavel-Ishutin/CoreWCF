@@ -39,9 +39,9 @@ namespace CoreWCF.Dispatcher
 
         internal Task AcquireAsync()
         {
-            lock (_mutex)
+            if (IsEnabled)
             {
-                if (IsEnabled)
+                lock (_mutex)
                 {
                     if (Limit > 0)
                     {
@@ -71,11 +71,9 @@ namespace CoreWCF.Dispatcher
                         return tcs.Task;
                     }
                 }
-                else
-                {
-                    return Task.CompletedTask;
-                }
             }
+
+            return Task.CompletedTask;
         }
 
         internal int IncrementLimit(int incrementBy)

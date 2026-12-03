@@ -1,6 +1,13 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
+using System.Diagnostics;
+using System.Reflection;
+using CoreWCF.Diagnostics;
+
+// ADDED FROM 5.0
+
 //namespace CoreWCF.Dispatcher
 //{
 //    public class AsyncMethodInvoker : IOperationInvoker
@@ -70,8 +77,8 @@
 //                //        ServiceModelActivity.Start(activity, activityName, ActivityType.ExecuteUserCode);
 //                //    }
 
-//                    returnValue = this.InvokeBeginDelegate(instance, inputs, callback, state);
-//                    //callFailed = false;
+//                returnValue = this.InvokeBeginDelegate(instance, inputs, callback, state);
+//                //callFailed = false;
 //                //}
 //            }
 //            catch (System.Security.SecurityException e)

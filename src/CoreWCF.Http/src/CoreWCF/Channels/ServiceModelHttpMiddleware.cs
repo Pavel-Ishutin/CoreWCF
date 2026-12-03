@@ -41,10 +41,10 @@ namespace CoreWCF.Channels
             context.Request.Path = pathBase.Add(path);
             context.Request.PathBase = "";
             Action restorePaths = () =>
-            {
-                context.Request.PathBase = pathBase;
-                context.Request.Path = path;
-            };
+                                  {
+                                      context.Request.PathBase = pathBase;
+                                      context.Request.Path = path;
+                                  };
             context.Items[RestorePathsDelegateItemName] = restorePaths;
             await _branch(context);
         }
@@ -80,6 +80,7 @@ namespace CoreWCF.Channels
             foreach (Type serviceType in _serviceBuilder.Services)
             {
                 System.Collections.Generic.List<IServiceDispatcher> dispatchers = _dispatcherBuilder.BuildDispatchers(serviceType);
+
                 foreach (IServiceDispatcher dispatcher in dispatchers)
                 {
                     if (dispatcher.BaseAddress == null)
@@ -92,16 +93,14 @@ namespace CoreWCF.Channels
                     {
                         binding = new CustomBinding(dispatcher.Binding);
                     }
+
                     if (binding.Elements.Find<HttpTransportBindingElement>() == null)
                     {
                         _logger.LogDebug($"Binding for address {dispatcher.BaseAddress} is not an HTTP[S] binding so skipping");
                         continue; // Not an HTTP(S) dispatcher
                     }
 
-                    var parameters = new BindingParameterCollection
-                    {
-                        _app
-                    };
+                    var parameters = new BindingParameterCollection { _app };
                     IServiceDispatcher serviceDispatcher = null;
                     System.Collections.Generic.IList<Type> supportedChannels = dispatcher.SupportedChannelTypes;
                     for (int i = 0; i < supportedChannels.Count; i++)
@@ -115,6 +114,7 @@ namespace CoreWCF.Channels
                                 break;
                             }
                         }
+
                         if (channelType == typeof(IReplyChannel))
                         {
                             if (binding.CanBuildServiceDispatcher<IReplyChannel>(parameters))
@@ -122,6 +122,7 @@ namespace CoreWCF.Channels
                                 serviceDispatcher = binding.BuildServiceDispatcher<IReplyChannel>(parameters, dispatcher);
                             }
                         }
+
                         if (channelType == typeof(IDuplexChannel))
                         {
                             if (binding.CanBuildServiceDispatcher<IDuplexChannel>(parameters))
@@ -129,6 +130,7 @@ namespace CoreWCF.Channels
                                 serviceDispatcher = binding.BuildServiceDispatcher<IDuplexChannel>(parameters, dispatcher);
                             }
                         }
+
                         if (channelType == typeof(IInputSessionChannel))
                         {
                             if (binding.CanBuildServiceDispatcher<IInputSessionChannel>(parameters))
@@ -136,6 +138,7 @@ namespace CoreWCF.Channels
                                 serviceDispatcher = binding.BuildServiceDispatcher<IInputSessionChannel>(parameters, dispatcher);
                             }
                         }
+
                         if (channelType == typeof(IReplySessionChannel))
                         {
                             if (binding.CanBuildServiceDispatcher<IReplySessionChannel>(parameters))
@@ -143,6 +146,7 @@ namespace CoreWCF.Channels
                                 serviceDispatcher = binding.BuildServiceDispatcher<IReplySessionChannel>(parameters, dispatcher);
                             }
                         }
+
                         if (channelType == typeof(IDuplexSessionChannel))
                         {
                             if (binding.CanBuildServiceDispatcher<IDuplexSessionChannel>(parameters))
@@ -163,40 +167,51 @@ namespace CoreWCF.Channels
                     bool ExecHandler(HttpContext context)
                     {
                         return (dispatcher.BaseAddress.AbsolutePath == "/"
-                               || context.Request.Path.StartsWithSegments(dispatcher.BaseAddress.AbsolutePath, out _, out _)) &&
-                               dispatcher.Binding.Scheme == context.Request.Scheme;
+                             || context.Request.Path.StartsWithSegments(dispatcher.BaseAddress.AbsolutePath, out _, out var remaining))
+                            && !remaining.HasValue
+                            && dispatcher.Binding.Scheme == context.Request.Scheme;
                     }
 
+                    //bool ExecHandler(HttpContext context) => (dispatcher.BaseAddress.AbsolutePath == "/"
+                    //                                       || context.Request.Path.StartsWithSegments(dispatcher.BaseAddress.AbsolutePath, out _, out var remaining))
+                    //                                      && !remaining.HasValue
+                    //                                      && dispatcher.Binding.Scheme == context.Request.Scheme;
+
                     branchApp.MapWhen(ExecHandler, wcfApp =>
-                    {
-                        IServiceScopeFactory servicesScopeFactory = wcfApp.ApplicationServices.GetRequiredService<IServiceScopeFactory>();
-                        var requestHandler = new RequestDelegateHandler(serviceDispatcher, servicesScopeFactory);
-                        if (requestHandler.IsAuthenticationRequired)
-                        {
-                            wcfApp.UseAuthentication();
-                        }
-                        if (requestHandler.WebSocketOptions != null)
-                        {
-                            wcfApp.UseWebSockets(requestHandler.WebSocketOptions);
-                        }
-                        wcfApp.Run(requestHandler.HandleRequest);
-                    });
+                                                   {
+                                                       IServiceScopeFactory servicesScopeFactory = wcfApp.ApplicationServices.GetRequiredService<IServiceScopeFactory>();
+                                                       var requestHandler = new RequestDelegateHandler(serviceDispatcher, servicesScopeFactory);
+                                                       if (requestHandler.IsAuthenticationRequired)
+                                                       {
+                                                           wcfApp.UseAuthentication();
+                                                       }
+
+                                                       if (requestHandler.WebSocketOptions != null)
+                                                       {
+                                                           wcfApp.UseWebSockets(requestHandler.WebSocketOptions);
+                                                       }
+
+                                                       wcfApp.Run(requestHandler.HandleRequest);
+                                                   });
                 }
             }
 
-            branchApp.Use(_ => { return reqContext =>
-            {
-                if (reqContext.Items.TryGetValue(RestorePathsDelegateItemName, out object restorePathsDelegateAsObject))
-                {
-                    (restorePathsDelegateAsObject as Action)?.Invoke();
-                }
-                else
-                {
-                    _logger.LogWarning("RequestContext missing delegate with key " + RestorePathsDelegateItemName);
-                }
+            branchApp.Use(_ =>
+                          {
+                              return reqContext =>
+                                     {
+                                         if (reqContext.Items.TryGetValue(RestorePathsDelegateItemName, out object restorePathsDelegateAsObject))
+                                         {
+                                             (restorePathsDelegateAsObject as Action)?.Invoke();
+                                         }
+                                         else
+                                         {
+                                             _logger.LogWarning("RequestContext missing delegate with key " + RestorePathsDelegateItemName);
+                                         }
 
-                return _next(reqContext);
-            }; });
+                                         return _next(reqContext);
+                                     };
+                          });
             return branchApp.Build();
         }
     }
