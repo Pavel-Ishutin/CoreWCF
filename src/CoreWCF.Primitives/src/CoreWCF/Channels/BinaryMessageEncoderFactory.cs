@@ -14,13 +14,14 @@ namespace CoreWCF.Channels
 {
     internal class BinaryMessageEncoderFactory : MessageEncoderFactory
     {
-        private const int maxPooledXmlReaderPerMessage = 2;
+        private const int MaxPooledXmlReaderPerMessage = 2;
         private readonly BinaryMessageEncoder _messageEncoder;
         private readonly MessageVersion _messageVersion;
 
-        // Double-checked locking pattern requires volatile for read/write synchronization
-        //volatile SynchronizedPool<XmlDictionaryWriter> streamedWriterPool;
-        //volatile SynchronizedPool<XmlDictionaryReader> streamedReaderPool;
+        // Double-checked locking pattern requires volatile for read/write synchronization, added
+        private volatile SynchronizedPool<XmlDictionaryWriter> _streamedWriterPool;
+        private volatile SynchronizedPool<XmlDictionaryReader> _streamedReaderPool;
+        //
         private volatile SynchronizedPool<BinaryBufferedMessageData> _bufferedDataPool;
         private volatile SynchronizedPool<BinaryBufferedMessageWriter> _bufferedWriterPool;
         private volatile SynchronizedPool<RecycledMessageState> _recycledStatePool;
@@ -28,8 +29,7 @@ namespace CoreWCF.Channels
         private readonly XmlDictionaryReaderQuotas _bufferedReadReaderQuotas;
         private readonly BinaryVersion _binaryVersion;
 
-        public BinaryMessageEncoderFactory(MessageVersion messageVersion, int maxReadPoolSize, int maxWritePoolSize, int maxSessionSize,
-            XmlDictionaryReaderQuotas readerQuotas, long maxReceivedMessageSize, BinaryVersion version, CompressionFormat compressionFormat)
+        public BinaryMessageEncoderFactory(MessageVersion messageVersion, int maxReadPoolSize, int maxWritePoolSize, int maxSessionSize, XmlDictionaryReaderQuotas readerQuotas, long maxReceivedMessageSize, BinaryVersion version, CompressionFormat compressionFormat)
         {
             _messageVersion = messageVersion;
             MaxReadPoolSize = maxReadPoolSize;
@@ -38,10 +38,7 @@ namespace CoreWCF.Channels
             ThisLock = new object();
             _onStreamedReaderClose = new OnXmlDictionaryReaderClose(ReturnStreamedReader);
             ReaderQuotas = new XmlDictionaryReaderQuotas();
-            if (readerQuotas != null)
-            {
-                readerQuotas.CopyTo(ReaderQuotas);
-            }
+            readerQuotas?.CopyTo(ReaderQuotas);
 
             _bufferedReadReaderQuotas = EncoderHelpers.GetBufferedReadQuotas(ReaderQuotas);
             MaxReceivedMessageSize = maxReceivedMessageSize;
@@ -113,36 +110,68 @@ namespace CoreWCF.Channels
 
         private XmlDictionaryWriter TakeStreamedWriter(Stream stream)
         {
-            return XmlDictionaryWriter.CreateBinaryWriter(stream, _binaryVersion.Dictionary, null, false);
-            // TODO: Revert once IXmlBinaryWriterInitializer is available
-            //if (streamedWriterPool == null)
-            //{
-            //    lock (ThisLock)
-            //    {
-            //        if (streamedWriterPool == null)
-            //        {
-            //            //running = true;
-            //            streamedWriterPool = new SynchronizedPool<XmlDictionaryWriter>(maxWritePoolSize);
-            //        }
-            //    }
-            //}
-            //XmlDictionaryWriter xmlWriter = streamedWriterPool.Take();
+            //return XmlDictionaryWriter.CreateBinaryWriter(stream, _binaryVersion.Dictionary, null, false); commented
+
+            // TODO: Revert once IXmlBinaryWriterInitializer is available, added
+            if (_streamedWriterPool == null)
+            {
+                lock (ThisLock)
+                {
+                    if (_streamedWriterPool == null)
+                    {
+                        //running = true;
+                        _streamedWriterPool = new SynchronizedPool<XmlDictionaryWriter>(MaxWritePoolSize);
+                    }
+                }
+            }
+            XmlDictionaryWriter xmlWriter = _streamedWriterPool.Take();
             //if (xmlWriter == null)
             //{
-            //    xmlWriter = XmlDictionaryWriter.CreateBinaryWriter(stream, binaryVersion.Dictionary, null, false);
+            //    xmlWriter = XmlDictionaryWriter.CreateBinaryWriter(stream, _binaryVersion.Dictionary, null, false);
             //}
             //else
             //{
-            //    ((IXmlBinaryWriterInitializer)xmlWriter).SetOutput(stream, binaryVersion.Dictionary, null, false);
+            //    ((IXmlBinaryWriterInitializer)xmlWriter).SetOutput(stream, _binaryVersion.Dictionary, null, false);
             //}
-            //return xmlWriter;
+            if (xmlWriter == null)
+            {
+                xmlWriter = XmlDictionaryWriter.CreateBinaryWriter(stream, _binaryVersion.Dictionary, null, false);
+            }
+            // TODO: Use the reinitialization API's once moved to .Net Standard 2.0
+            else if (xmlWriter is IXmlBinaryWriterInitializer initializer)
+            {
+                initializer.SetOutput(stream, _binaryVersion.Dictionary, null, false);
+            }
+            else
+            {
+                initializer = (IXmlBinaryWriterInitializer)XmlWriterHelper.GetCoreWriter(xmlWriter);
+                initializer.SetOutput(stream, _binaryVersion.Dictionary, null, false);
+            }
+            return xmlWriter;
         }
 
         private void ReturnStreamedWriter(XmlDictionaryWriter xmlWriter)
         {
-            xmlWriter.Dispose();
-            //streamedWriterPool.Return(xmlWriter);
+            if (xmlWriter is IXmlBinaryWriterInitializer initializer)
+            {
+                initializer.SetOutput(EmptyStream.Instance, _binaryVersion.Dictionary, null, false);
+            }
+            else
+            {
+                initializer = (IXmlBinaryWriterInitializer)XmlWriterHelper.GetCoreWriter(xmlWriter);
+                initializer.SetOutput(EmptyStream.Instance, _binaryVersion.Dictionary, null, false);
+            }
+            xmlWriter.Close();  // Было Dispose
+            // TODO: added
+            _streamedWriterPool.Return(xmlWriter);
         }
+
+        //private async ValueTask ReturnStreamedWriterAsync(XmlDictionaryWriter xmlWriter)
+        //{
+        //    await ((IAsyncDisposable)xmlWriter).DisposeAsync();
+        //    // TODO: added
+        //    _streamedWriterPool.Return(xmlWriter);
+        //}
 
         private BinaryBufferedMessageWriter TakeBufferedWriter()
         {
@@ -159,10 +188,10 @@ namespace CoreWCF.Channels
             }
 
             BinaryBufferedMessageWriter messageWriter = _bufferedWriterPool.Take();
-            if (messageWriter == null)
-            {
+
+            if (messageWriter == null)            
                 messageWriter = new BinaryBufferedMessageWriter(_binaryVersion.Dictionary);
-            }
+            
             return messageWriter;
         }
 
@@ -173,51 +202,43 @@ namespace CoreWCF.Channels
 
         private XmlDictionaryReader TakeStreamedReader(Stream stream)
         {
-            return XmlDictionaryReader.CreateBinaryReader(stream,
-                _binaryVersion.Dictionary,
-                ReaderQuotas,
-                null);
+            // return XmlDictionaryReader.CreateBinaryReader(stream, _binaryVersion.Dictionary, ReaderQuotas, null);  committed
+
             // TODO: Revert once IXmlBinaryReaderInitializer is available
-            //if (streamedReaderPool == null)
-            //{
-            //    lock (ThisLock)
-            //    {
-            //        if (streamedReaderPool == null)
-            //        {
-            //            //running = true;
-            //            streamedReaderPool = new SynchronizedPool<XmlDictionaryReader>(maxReadPoolSize);
-            //        }
-            //    }
-            //}
+            if (_streamedReaderPool == null)
+            {
+                lock (ThisLock)
+                {
+                    if (_streamedReaderPool == null)
+                    {
+                        //running = true;
+                        _streamedReaderPool = new SynchronizedPool<XmlDictionaryReader>(MaxReadPoolSize);
+                    }
+                }
+            }
 
-            //XmlDictionaryReader xmlReader = streamedReaderPool.Take();
-            //if (xmlReader == null)
-            //{
-            //    xmlReader = XmlDictionaryReader.CreateBinaryReader(stream,
-            //        binaryVersion.Dictionary,
-            //        readerQuotas,
-            //        null,
-            //        onStreamedReaderClose);
-            //    if (TD.ReadPoolMissIsEnabled())
-            //    {
-            //        TD.ReadPoolMiss(xmlReader.GetType().Name);
-            //    }
-            //}
-            //else
-            //{
-            //    ((IXmlBinaryReaderInitializer)xmlReader).SetInput(stream,
-            //        binaryVersion.Dictionary,
-            //        readerQuotas,
-            //        null,
-            //        onStreamedReaderClose);
-            //}
+            XmlDictionaryReader xmlReader = _streamedReaderPool.Take();
 
-            //return xmlReader;
+            if (xmlReader == null)
+            {
+                xmlReader = XmlDictionaryReader.CreateBinaryReader(stream, _binaryVersion.Dictionary, ReaderQuotas, null, _onStreamedReaderClose);
+
+                //if (TD.ReadPoolMissIsEnabled())
+                //{
+                //    TD.ReadPoolMiss(xmlReader.GetType().Name);
+                //}
+            }
+            else
+            {
+                ((IXmlBinaryReaderInitializer)xmlReader).SetInput(stream, _binaryVersion.Dictionary, ReaderQuotas, null, _onStreamedReaderClose);
+            }
+
+            return xmlReader;
         }
 
         private void ReturnStreamedReader(XmlDictionaryReader xmlReader)
         {
-            //streamedReaderPool.Return(xmlReader);
+            _streamedReaderPool.Return(xmlReader);
         }
 
         private BinaryBufferedMessageData TakeBufferedData(BinaryMessageEncoder messageEncoder)
@@ -233,11 +254,12 @@ namespace CoreWCF.Channels
                     }
                 }
             }
+
             BinaryBufferedMessageData messageData = _bufferedDataPool.Take();
-            if (messageData == null)
-            {
-                messageData = new BinaryBufferedMessageData(this, maxPooledXmlReaderPerMessage);
-            }
+
+            if (messageData == null)            
+                messageData = new BinaryBufferedMessageData(this, MaxPooledXmlReaderPerMessage);
+            
             messageData.SetMessageEncoder(messageEncoder);
             return messageData;
         }
@@ -255,8 +277,7 @@ namespace CoreWCF.Channels
             private readonly Pool<XmlDictionaryReader> _readerPool;
             private readonly OnXmlDictionaryReaderClose _onClose;
 
-            public BinaryBufferedMessageData(BinaryMessageEncoderFactory factory, int maxPoolSize)
-                : base(factory.RecycledStatePool)
+            public BinaryBufferedMessageData(BinaryMessageEncoderFactory factory, int maxPoolSize) : base(factory.RecycledStatePool)
             {
                 _factory = factory;
                 _readerPool = new Pool<XmlDictionaryReader>(maxPoolSize);
@@ -280,38 +301,27 @@ namespace CoreWCF.Channels
 
             protected override XmlDictionaryReader TakeXmlReader()
             {
-                ArraySegment<byte> buffer = Buffer;
+                //ArraySegment<byte> buffer = Buffer;
 
-                return XmlDictionaryReader.CreateBinaryReader(buffer.Array, buffer.Offset, buffer.Count,
-                                        _factory._binaryVersion.Dictionary,
-                                        _factory._bufferedReadReaderQuotas,
-                                        _messageEncoder.ReaderSession);
+                //return XmlDictionaryReader.CreateBinaryReader(buffer.Array, buffer.Offset, buffer.Count,
+                //                        _factory._binaryVersion.Dictionary,
+                //                        _factory._bufferedReadReaderQuotas,
+                //                        _messageEncoder.ReaderSession);
+
                 // TODO: Revert once IXmlBinaryReaderInitializer is available
-                //ArraySegment<byte> buffer = this.Buffer;
-                //XmlDictionaryReader xmlReader = readerPool.Take();
+                ArraySegment<byte> buffer = Buffer;
+                XmlDictionaryReader xmlReader = _readerPool.Take();
 
-                //if (xmlReader != null)
-                //{
-                //    ((IXmlBinaryReaderInitializer)xmlReader).SetInput(buffer.Array, buffer.Offset, buffer.Count,
-                //        factory.binaryVersion.Dictionary,
-                //        factory.bufferedReadReaderQuotas,
-                //        messageEncoder.ReaderSession,
-                //        onClose);
-                //}
-                //else
-                //{
-                //    xmlReader = XmlDictionaryReader.CreateBinaryReader(buffer.Array, buffer.Offset, buffer.Count,
-                //        factory.binaryVersion.Dictionary,
-                //        factory.bufferedReadReaderQuotas,
-                //        messageEncoder.ReaderSession,
-                //        onClose);
-                //    if (TD.ReadPoolMissIsEnabled())
-                //    {
-                //        TD.ReadPoolMiss(xmlReader.GetType().Name);
-                //    }
-                //}
+                if (xmlReader != null)
+                {
+                    ((IXmlBinaryReaderInitializer)xmlReader).SetInput(buffer.Array, buffer.Offset, buffer.Count, _factory._binaryVersion.Dictionary, _factory._bufferedReadReaderQuotas, _messageEncoder.ReaderSession, _onClose);
+                }
+                else
+                {
+                    xmlReader = XmlDictionaryReader.CreateBinaryReader(buffer.Array, buffer.Offset, buffer.Count, _factory._binaryVersion.Dictionary, _factory._bufferedReadReaderQuotas, _messageEncoder.ReaderSession, _onClose);
+                }
 
-                //return xmlReader;
+                return xmlReader;
             }
 
             protected override void ReturnXmlReader(XmlDictionaryReader reader)
@@ -344,29 +354,40 @@ namespace CoreWCF.Channels
 
             protected override XmlDictionaryWriter TakeXmlWriter(Stream stream)
             {
-                return XmlDictionaryWriter.CreateBinaryWriter(stream, _dictionary, _session, false);
+                //return XmlDictionaryWriter.CreateBinaryWriter(stream, _dictionary, _session, false);
+
                 // TODO: Revert once IXmlBinaryReaderInitializer is available
-                //XmlDictionaryWriter returnedWriter = writer;
-                //if (returnedWriter == null)
-                //{
-                //    returnedWriter = XmlDictionaryWriter.CreateBinaryWriter(stream, dictionary, session, false);
-                //}
+                XmlDictionaryWriter returnedWriter = _writer;
+
+                if (returnedWriter == null)
+                {
+                    returnedWriter = XmlDictionaryWriter.CreateBinaryWriter(stream, _dictionary, _session, false);
+                }
                 //else
                 //{
-                //    writer = null;
-                //    ((IXmlBinaryWriterInitializer)returnedWriter).SetOutput(stream, dictionary, session, false);
+                //    _writer = null;
+                //    ((IXmlBinaryWriterInitializer)returnedWriter).SetOutput(stream, _dictionary, _session, false);
                 //}
                 //return returnedWriter;
+                else if (returnedWriter is IXmlBinaryWriterInitializer initializer)
+                {
+                    _writer = null;
+                    initializer.SetOutput(stream, _dictionary, _session, false);
+                }
+                else
+                {
+                    _writer = null;
+                    initializer = (IXmlBinaryWriterInitializer)XmlWriterHelper.GetCoreWriter(returnedWriter);
+                    initializer.SetOutput(stream, _dictionary, _session, false);
+                }
+
+                return returnedWriter;
             }
 
             protected override void ReturnXmlWriter(XmlDictionaryWriter writer)
             {
-                writer.Dispose();
-
-                if (_writer == null)
-                {
-                    _writer = writer;
-                }
+                writer.Close();     // было Dispose
+                _writer ??= writer;
             }
         }
 
@@ -499,31 +520,28 @@ namespace CoreWCF.Channels
             private ArraySegment<byte> ExtractSessionInformationFromMessage(ArraySegment<byte> messageData)
             {
                 if (_isReaderSessionInvalid)
-                {
                     throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new InvalidDataException(SR.BinaryEncoderSessionInvalid));
-                }
 
                 byte[] buffer = messageData.Array;
-                int dictionarySize;
-                int headerSize;
                 int newOffset;
                 int newSize;
                 bool throwing = true;
+
                 try
                 {
-                    IntDecoder decoder = new IntDecoder();
-                    headerSize = decoder.Decode(buffer, messageData.Offset, messageData.Count);
-                    dictionarySize = decoder.Value;
+                    var decoder = new IntDecoder();
+                    int headerSize = decoder.Decode(buffer, messageData.Offset, messageData.Count);
+                    int dictionarySize = decoder.Value;
+
                     if (dictionarySize > messageData.Count)
-                    {
                         throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new InvalidDataException(SR.BinaryEncoderSessionMalformed));
-                    }
+                    
                     newOffset = messageData.Offset + headerSize + dictionarySize;
                     newSize = messageData.Count - headerSize - dictionarySize;
+
                     if (newSize < 0)
-                    {
                         throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new InvalidDataException(SR.BinaryEncoderSessionMalformed));
-                    }
+                    
                     if (dictionarySize > 0)
                     {
                         if (dictionarySize > _remainingReaderSessionSize)
@@ -693,15 +711,9 @@ namespace CoreWCF.Channels
                 }
 
                 ThrowIfMismatchedMessageVersion(message);
-                BinaryBufferedMessageWriter messageWriter;
-                if (_isSession)
-                {
-                    messageWriter = _sessionMessageWriter;
-                }
-                else
-                {
-                    messageWriter = _factory.TakeBufferedWriter();
-                }
+
+                BinaryBufferedMessageWriter messageWriter = _isSession ? _sessionMessageWriter : _factory.TakeBufferedWriter();
+
                 ArraySegment<byte> messageData = messageWriter.WriteMessage(message, bufferManager, messageOffset, maxMessageSize);
 
                 //this.readerSessionForLoggingIsInvalid = true;
@@ -742,18 +754,56 @@ namespace CoreWCF.Channels
                 }
 
                 ThrowIfMismatchedMessageVersion(message);
+
+#if DEBUG
+                AddSecurityHeader(message);
+#endif
                 message.Properties.Encoder = this;
                 XmlDictionaryWriter xmlWriter = _factory.TakeStreamedWriter(stream);
                 await message.WriteMessageAsync(xmlWriter);
-                xmlWriter.Flush();
 
-                _factory.ReturnStreamedWriter(xmlWriter);
+                // TODO: return to Flush
+                await xmlWriter.FlushAsync();
+                //xmlWriter.Flush();  
+
+                //await _factory.ReturnStreamedWriterAsync(xmlWriter);
                 if (compressionFormat != CompressionFormat.None)
-                {
                     stream.Dispose();
+
+                message.Properties.Add("StreamedWriterWrapper", new StreamedWriterWrapper(xmlWriter, _factory));
+            }
+
+            private sealed class StreamedWriterWrapper : IDisposable
+            {
+                private readonly XmlDictionaryWriter _xmlWriter;
+                private readonly BinaryMessageEncoderFactory _factory;
+
+                public StreamedWriterWrapper(XmlDictionaryWriter xmlWriter, BinaryMessageEncoderFactory factory)
+                {
+                    _xmlWriter = xmlWriter;
+                    _factory = factory;
+                }
+
+                void IDisposable.Dispose()
+                {
+                    _factory.ReturnStreamedWriter(_xmlWriter);
                 }
             }
 
+#if DEBUG
+            private static void AddSecurityHeader(Message message)
+            {
+                const string headerName = "Security";
+                const string headerNs = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd";
+                int headerIndex = message.Headers.FindHeader(headerName, headerNs);
+
+                if (headerIndex < 0)
+                {
+                    var header = MessageHeader.CreateHeader(headerName, headerNs, string.Empty, true);
+                    message.Headers.Add(header);
+                }
+            }
+#endif
             public override bool IsContentTypeSupported(string contentType)
             {
                 bool supported = true;

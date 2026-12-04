@@ -212,9 +212,9 @@ namespace CoreWCF.Dispatcher
                             {
                                 ExceptionDispatchInfo.Capture(ConvertExceptionForFaultedTask(antecedant)).Throw();
                             }
-                            
+
                             return (returnValue: antecedant, outputs);
-                            
+
                         });
 
                         return new ValueTask<(Task returnValue, object[] outputs)>(completionTask);

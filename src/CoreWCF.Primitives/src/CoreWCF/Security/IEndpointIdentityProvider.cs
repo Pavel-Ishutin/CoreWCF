@@ -5,7 +5,7 @@ using CoreWCF.IdentityModel.Selectors;
 
 namespace CoreWCF.Security
 {
-    internal interface IEndpointIdentityProvider
+    public interface IEndpointIdentityProvider  // changed to public
     {
         EndpointIdentity GetIdentityOfSelf(SecurityTokenRequirement tokenRequirement);
     }

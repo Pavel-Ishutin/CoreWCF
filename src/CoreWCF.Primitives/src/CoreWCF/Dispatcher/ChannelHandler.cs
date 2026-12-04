@@ -630,7 +630,12 @@ namespace CoreWCF.Dispatcher
             return HandleError(e, ref dummy);
         }
 
-        private bool HandleError(Exception e, ref ErrorHandlerFaultInfo faultInfo)
+		internal void DispatchDone()
+		{
+			_throttle?.DeactivateCall();
+		}
+
+		private bool HandleError(Exception e, ref ErrorHandlerFaultInfo faultInfo)
         {
             if (e == null)
             {

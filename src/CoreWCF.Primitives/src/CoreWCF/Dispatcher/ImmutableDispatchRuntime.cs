@@ -237,10 +237,12 @@ namespace CoreWCF.Dispatcher
             }
             catch (CommunicationException e)
             {
+                rpc.ReplyError = e;
                 ErrorBehavior.HandleError(e);
             }
             catch (TimeoutException e)
             {
+                rpc.ReplyError = e;
                 ErrorBehavior.HandleError(e);
             }
             catch (Exception e)
@@ -249,6 +251,8 @@ namespace CoreWCF.Dispatcher
                 {
                     throw;
                 }
+
+                rpc.ReplyError = e;
 
                 //if (DiagnosticUtility.ShouldTraceError)
                 //{
@@ -511,7 +515,12 @@ namespace CoreWCF.Dispatcher
 
             if (rpc.Operation.IsOneWay)
             {
-                await rpc.RequestContext.ReplyAsync(null);
+                //await rpc.RequestContext.ReplyAsync(null);
+
+                //
+                rpc.OperationContext.DontUseRequestContext = rpc.OperationContext.RequestContext;
+                //
+
                 rpc.OperationContext.RequestContext = null;
             }
             else
@@ -907,9 +916,8 @@ namespace CoreWCF.Dispatcher
 
                 try
                 {
-                    rpc.OperationContext.FireOperationCompleted();
+                    rpc.OperationContext.FireOperationCompleted(rpc);
                 }
-
                 catch (Exception e)
                 {
                     if (Fx.IsFatal(e))

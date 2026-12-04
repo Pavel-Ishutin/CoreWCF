@@ -53,7 +53,6 @@ public partial class AuthorizationIntegrationTests
 
             builder.ConfigureTestServices(services =>
             {
-
                 services.Configure<FakeJwtBearerAuthenticationHandlerOptions>(options =>
                 {
                     options.IsAuthenticated = IsAuthenticated;

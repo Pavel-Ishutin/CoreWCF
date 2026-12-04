@@ -39,6 +39,9 @@ namespace CoreWCF.Dispatcher
         //internal TransactionMessageProperty TransactionMessageProperty;
         //internal TransactedBatchContext TransactedBatchContext;
         internal Exception Error;
+        // TODO: Added
+        internal Exception ReplyError;
+        //
         internal MessageRpcErrorHandler ErrorProcessor;
         internal ErrorHandlerFaultInfo FaultInfo;
         internal bool HasSecurityContext;
@@ -514,6 +517,7 @@ namespace CoreWCF.Dispatcher
                         OperationContext.Current = originalContext;
                     }
 
+                    ChannelHandler.DispatchDone();
                     OperationContext.ClearClientReplyNoThrow();
                 }
                 catch (Exception e)

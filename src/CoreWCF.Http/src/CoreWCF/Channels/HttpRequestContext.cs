@@ -140,7 +140,7 @@ namespace CoreWCF.Channels
             {
                 if (_httpOutput != null)
                 {
-                    await _httpOutput.CloseAsync(); ;
+                    await _httpOutput.CloseAsync();
                 }
             }
             finally

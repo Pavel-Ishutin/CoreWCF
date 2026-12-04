@@ -22,7 +22,7 @@ namespace CoreWCF
         private MessageProperties _outgoingMessageProperties;
         private MessageHeaders _outgoingMessageHeaders;
 
-        public event EventHandler OperationCompleted;
+        public event EventHandler<OperationCompletedEventArgs> OperationCompleted;
 
         public OperationContext(IContextChannel channel)
         {
@@ -210,6 +210,13 @@ namespace CoreWCF
 
         public RequestContext RequestContext { get; set; }
 
+
+        public RequestContext DontUseRequestContext
+        {
+            get;
+            set;
+        }
+
         public ServiceSecurityContext ServiceSecurityContext
         {
             get
@@ -263,15 +270,23 @@ namespace CoreWCF
             _clientReply = null;
         }
 
-        internal void FireOperationCompleted()
+        internal void FireOperationCompleted(MessageRpc rpc)
         {
             try
             {
-                EventHandler handler = OperationCompleted;
+                var handler = OperationCompleted;
 
                 if (handler != null)
                 {
-                    handler(this, EventArgs.Empty);
+                    if (rpc.ReplyError == null)
+                    {
+                        handler(this, OperationCompletedEventArgs.Empty);
+                    }
+                    else
+                    {
+                        handler(this, new OperationCompletedEventArgs(rpc.ReplyError));
+                        rpc.ReplyError = null;
+                    }
                 }
             }
             catch (Exception e)
@@ -340,5 +355,33 @@ namespace CoreWCF
         {
             InstanceContext = instanceContext;
         }
+    }
+
+    public sealed class OperationCompletedEventArgs : EventArgs
+    {
+        #region Ctor
+
+        internal OperationCompletedEventArgs() { }
+
+        internal OperationCompletedEventArgs(Exception exception)
+        {
+            Error = exception;
+        }
+
+        #endregion
+
+        #region Properties
+
+        public Exception Error
+        {
+            get;
+        }
+
+        public static new OperationCompletedEventArgs Empty
+        {
+            get;
+        } = new();
+
+        #endregion
     }
 }

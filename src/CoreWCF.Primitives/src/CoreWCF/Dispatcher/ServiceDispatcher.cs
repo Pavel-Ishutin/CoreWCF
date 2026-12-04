@@ -59,7 +59,7 @@ namespace CoreWCF.Dispatcher
             }
 
             // TODO: Wire up wasChannelThrottled
-            var channelHandler = new ChannelHandler(Binding.MessageVersion, binder, channel.GetProperty<ServiceThrottle>(),
+            var channelHandler = new ChannelHandler(Binding.MessageVersion, binder, ChannelDispatcher.ServiceThrottle /* channel.GetProperty<ServiceThrottle>() */,
              this, /*wasChannelThrottled*/ false, sessionIdleManager);
 
             IServiceChannelDispatcher channelDispatcher = channelHandler.GetDispatcher();

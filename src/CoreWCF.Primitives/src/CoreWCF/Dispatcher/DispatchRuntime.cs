@@ -690,7 +690,7 @@ namespace CoreWCF.Dispatcher
 
                 ServiceChannel serviceChannel = OperationContext.Current.InternalServiceChannel;
                 OperationContext.Current.OperationCompleted +=
-                    delegate (object sender, EventArgs e)
+                    delegate
                     {
                         ChannelDispatcher channelDispatcher = _dispatchRuntime.ChannelDispatcher;
                         if (!channelDispatcher.HandleError(exception) && serviceChannel.HasSession)

@@ -231,6 +231,45 @@ namespace CoreWCF.Dispatcher
             headers.Add(new DataContractSerializerMessageHeader(headerPart, valueToSerialize, mustUnderstand, actor, relay));
         }
 
+        //public override async Task SerializeBodyAsync(XmlDictionaryWriter writer, MessageVersion version, string action, MessageDescription messageDescription, object returnValue, object[] parameters, bool isRequest)
+        //{
+        //    if (writer == null)
+        //    {
+        //        throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new ArgumentNullException(nameof(writer)));
+        //    }
+
+        //    if (parameters == null)
+        //    {
+        //        throw DiagnosticUtility.ExceptionUtility.ThrowHelperError(new ArgumentNullException(nameof(parameters)));
+        //    }
+
+        //    MessageInfo messageInfo;
+        //    if (isRequest)
+        //    {
+        //        messageInfo = requestMessageInfo;
+        //    }
+        //    else
+        //    {
+        //        messageInfo = replyMessageInfo;
+        //    }
+
+        //    if (messageInfo.WrapperName != null)
+        //    {
+        //        await writer.WriteStartElementAsync(null, messageInfo.WrapperName.Value, messageInfo.WrapperNamespace.Value);
+        //    }
+
+        //    if (messageInfo.ReturnPart != null)
+        //    {
+        //        SerializeParameter(writer, messageInfo.ReturnPart, returnValue);
+        //    }
+
+        //    SerializeParameters(writer, messageInfo.BodyParts, parameters);
+        //    if (messageInfo.WrapperName != null)
+        //    {
+        //        await writer.WriteEndElementAsync();
+        //    }
+        //}
+
         protected override void SerializeBody(XmlDictionaryWriter writer, MessageVersion version, string action, MessageDescription messageDescription, object returnValue, object[] parameters, bool isRequest)
         {
             if (writer == null)

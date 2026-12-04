@@ -15,8 +15,6 @@ namespace CoreWCF.Http.Tests.Authorization
 {
     public partial class AuthorizationIntegrationTests
     {
-
-
         private readonly ITestOutputHelper _output;
 
         public AuthorizationIntegrationTests(ITestOutputHelper output)

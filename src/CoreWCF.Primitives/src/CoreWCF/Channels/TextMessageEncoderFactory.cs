@@ -2,9 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
-using System.Diagnostics.Contracts;
 using System.Globalization;
 using System.IO;
+using System.Linq.Expressions;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Threading.Tasks;
@@ -256,7 +256,7 @@ namespace CoreWCF.Channels
             private readonly Encoding _writeEncoding;
             private readonly MessageVersion _version;
             private readonly bool _optimizeWriteForUTF8;
-            private const int maxPooledXmlReadersPerMessage = 2;
+            private const int MaxPooledXmlReadersPerMessage = 2;
             private readonly XmlDictionaryReaderQuotas _bufferedReadReaderQuotas;
             private readonly OnXmlDictionaryReaderClose _onStreamedReaderClose;
             private readonly ContentEncoding[] _contentEncodingMap;
@@ -402,8 +402,6 @@ namespace CoreWCF.Channels
                     throw DiagnosticUtility.ExceptionUtility.ThrowHelperArgumentNull(nameof(bufferManager));
                 }
 
-                Message message;
-
                 UTF8BufferedMessageData messageData = TakeBufferedReader();
                 messageData.Encoding = GetEncodingFromContentType(contentType, _contentEncodingMap);
                 messageData.Open(buffer, bufferManager);
@@ -413,7 +411,7 @@ namespace CoreWCF.Channels
                     messageState = new RecycledMessageState();
                 }
 
-                message = new BufferedMessage(messageData, messageState);
+                Message message = new BufferedMessage(messageData, messageState);
 
                 message.Properties.Encoder = this;
 
@@ -482,6 +480,9 @@ namespace CoreWCF.Channels
 
                 ThrowIfMismatchedMessageVersion(message);
 
+#if DEBUG
+                AddSecurityHeader(message);
+#endif
                 message.Properties.Encoder = this;
                 XmlDictionaryWriter xmlWriter = TakeStreamedWriter(stream);
                 if (_optimizeWriteForUTF8)
@@ -490,14 +491,48 @@ namespace CoreWCF.Channels
                 }
                 else
                 {
-                    xmlWriter.WriteStartDocument();
+                    await xmlWriter.WriteStartDocumentAsync(); // added
                     await message.WriteMessageAsync(xmlWriter);
-                    xmlWriter.WriteEndDocument();
+                    await xmlWriter.WriteEndDocumentAsync(); // added
                 }
 
-                xmlWriter.Flush();
-                ReturnStreamedWriter(xmlWriter);
-                await stream.FlushAsync();
+                // TODO: return to Flush
+                await xmlWriter.FlushAsync();
+                //xmlWriter.Flush();
+                //ReturnStreamedWriter(xmlWriter);
+
+                message.Properties.Add("StreamedWriterWrapper", new StreamedWriterWrapper(xmlWriter, this));
+            }
+
+#if DEBUG
+            private static void AddSecurityHeader(Message message)
+            {
+                const string headerName = "Security";
+                const string headerNs = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd";
+                int headerIndex = message.Headers.FindHeader(headerName, headerNs);
+
+                if (headerIndex < 0)
+                {
+                    var header = MessageHeader.CreateHeader(headerName, headerNs, string.Empty, true);
+                    message.Headers.Add(header);
+                }
+            }
+#endif
+            private sealed class StreamedWriterWrapper : IDisposable
+            {
+                private readonly XmlDictionaryWriter _xmlWriter;
+                private readonly TextMessageEncoder _encoder;
+
+                public StreamedWriterWrapper(XmlDictionaryWriter xmlWriter, TextMessageEncoder encoder)
+                {
+                    _xmlWriter = xmlWriter;
+                    _encoder = encoder;
+                }
+
+                void IDisposable.Dispose()
+                {
+                    _encoder.ReturnStreamedWriter(_xmlWriter);
+                }
             }
 
             private XmlDictionaryWriter TakeStreamedWriter(Stream stream)
@@ -518,18 +553,32 @@ namespace CoreWCF.Channels
                     xmlWriter = XmlDictionaryWriter.CreateTextWriter(stream, _writeEncoding, false);
                 }
                 // TODO: Use the reinitialization API's once moved to .Net Standard 2.0
-                //else
-                //{
-                //    ((IXmlTextWriterInitializer)xmlWriter).SetOutput(stream, this.writeEncoding, false);
-                //}
+                else if (xmlWriter is IXmlTextWriterInitializer initializer)
+                {
+                    initializer.SetOutput(stream, _writeEncoding, false);                    
+                }
+                else
+                {
+                    initializer = (IXmlTextWriterInitializer)XmlWriterHelper.GetCoreWriter(xmlWriter);
+                    initializer.SetOutput(stream, _writeEncoding, false);
+                }
                 return xmlWriter;
             }
 
             private void ReturnStreamedWriter(XmlWriter xmlWriter)
             {
+                if (xmlWriter is IXmlTextWriterInitializer initializer)
+                {
+                    initializer.SetOutput(EmptyStream.Instance, _writeEncoding, false);
+                }
+                else
+                {
+                    initializer = (IXmlTextWriterInitializer)XmlWriterHelper.GetCoreWriter((XmlDictionaryWriter)xmlWriter);
+                    initializer.SetOutput(EmptyStream.Instance, _writeEncoding, false);
+                }
                 xmlWriter.Dispose();
-                // TODO: Use the reinitialization API's once moved to .Net Standard 2.0
-                //streamedWriterPool.Return((XmlDictionaryWriter)xmlWriter);
+                // TODO: Use the reinitialization API's once moved to .Net Standard 2.0, added
+                _streamedWriterPool.Return((XmlDictionaryWriter)xmlWriter);
             }
 
             private TextBufferedMessageWriter TakeBufferedWriter()
@@ -546,10 +595,10 @@ namespace CoreWCF.Channels
                 }
 
                 TextBufferedMessageWriter messageWriter = _bufferedWriterPool.Take();
-                if (messageWriter == null)
-                {
+
+                if (messageWriter == null)                
                     messageWriter = new TextBufferedMessageWriter(this);
-                }
+                
                 return messageWriter;
             }
 
@@ -573,7 +622,7 @@ namespace CoreWCF.Channels
                 XmlDictionaryReader xmlReader = _streamedReaderPool.Take();
                 if (xmlReader == null)
                 {
-                    xmlReader = XmlDictionaryReader.CreateTextReader(stream, enc, ReaderQuotas, null);
+                    xmlReader = XmlDictionaryReader.CreateTextReader(stream, enc, ReaderQuotas, null); // ???? onClose
                 }
                 else
                 {
@@ -607,7 +656,7 @@ namespace CoreWCF.Channels
                 UTF8BufferedMessageData messageData = _bufferedReaderPool.Take();
                 if (messageData == null)
                 {
-                    messageData = new UTF8BufferedMessageData(this, maxPooledXmlReadersPerMessage);
+                    messageData = new UTF8BufferedMessageData(this, MaxPooledXmlReadersPerMessage);
                 }
                 return messageData;
             }
@@ -641,10 +690,9 @@ namespace CoreWCF.Channels
                 private readonly Pool<XmlDictionaryReader> _readerPool;
                 private readonly OnXmlDictionaryReaderClose _onClose;
                 private Encoding _encoding;
-                private const int additionalNodeSpace = 1024;
+                //private const int additionalNodeSpace = 1024;
 
-                public UTF8BufferedMessageData(TextMessageEncoder messageEncoder, int maxReaderPoolSize)
-                    : base(messageEncoder.RecycledStatePool)
+                public UTF8BufferedMessageData(TextMessageEncoder messageEncoder, int maxReaderPoolSize) : base(messageEncoder.RecycledStatePool)
                 {
                     _messageEncoder = messageEncoder;
                     _readerPool = new Pool<XmlDictionaryReader>(maxReaderPoolSize);
@@ -704,7 +752,7 @@ namespace CoreWCF.Channels
             private class TextBufferedMessageWriter : BufferedMessageWriter
             {
                 private readonly TextMessageEncoder _messageEncoder;
-                //XmlDictionaryWriter writer;
+                private XmlDictionaryWriter _writer;
 
                 public TextBufferedMessageWriter(TextMessageEncoder messageEncoder)
                 {
@@ -714,55 +762,62 @@ namespace CoreWCF.Channels
                 protected override void OnWriteStartMessage(XmlDictionaryWriter writer)
                 {
                     if (!_messageEncoder._optimizeWriteForUTF8)
-                    {
                         writer.WriteStartDocument();
-                    }
                 }
 
                 protected override void OnWriteEndMessage(XmlDictionaryWriter writer)
                 {
                     if (!_messageEncoder._optimizeWriteForUTF8)
-                    {
                         writer.WriteEndDocument();
-                    }
                 }
 
                 protected override XmlDictionaryWriter TakeXmlWriter(Stream stream)
                 {
                     if (_messageEncoder._optimizeWriteForUTF8)
                     {
-                        //XmlDictionaryWriter returnedWriter = writer;
-                        //if (returnedWriter == null)
-                        //{
-                        //    returnedWriter = XmlDictionaryWriter.CreateTextWriter(stream, messageEncoder.writeEncoding, false);
-                        //}
+                        XmlDictionaryWriter returnedWriter = _writer;
+                        if (returnedWriter == null)
+                        {
+                            returnedWriter = XmlDictionaryWriter.CreateTextWriter(stream, _messageEncoder._writeEncoding, false);
+                        }
                         //else
                         //{
-                        //    writer = null;
-                        //    ((IXmlTextWriterInitializer)returnedWriter).SetOutput(stream, messageEncoder.writeEncoding, false);
+                        //    _writer = null;
+                        //    ((IXmlTextWriterInitializer)returnedWriter).SetOutput(stream, _messageEncoder._writeEncoding, false);
                         //}
                         //return returnedWriter;
+                        else if (returnedWriter is IXmlTextWriterInitializer initializer)
+                        {
+                            _writer = null;
+                            initializer.SetOutput(stream, _messageEncoder._writeEncoding, false);
+                        }
+                        else
+                        {
+                            initializer = (IXmlTextWriterInitializer)XmlWriterHelper.GetCoreWriter(returnedWriter);
+                            _writer = null;
+                            initializer.SetOutput(stream, _messageEncoder._writeEncoding, false);
+                        }
+
+                        return returnedWriter;
                         // TODO: Use IXmlTextWriterInitializer when moved to .Net Standard 2.0
-                        return XmlDictionaryWriter.CreateTextWriter(stream, _messageEncoder._writeEncoding, false);
+                        //return XmlDictionaryWriter.CreateTextWriter(stream, _messageEncoder._writeEncoding, false);
                     }
-                    else
-                    {
-                        return _messageEncoder.CreateWriter(stream);
-                    }
+
+                    return _messageEncoder.CreateWriter(stream);
                 }
 
                 protected override void ReturnXmlWriter(XmlDictionaryWriter writer)
                 {
-                    Contract.Assert(writer != null, "writer MUST NOT be null");
-                    writer.Flush();
-                    writer.Dispose();
+                    //Contract.Assert(writer != null, "writer MUST NOT be null");
+                    // TODO: added
+                    //writer.Flush();
+                    //writer.Dispose();
+
+                    writer.Close(); // было Dispose
 
                     // TODO: Use IXmlTextWriterInitializer reuse once moved to .Net Standard 2.0
-                    //if (messageEncoder.optimizeWriteForUTF8)
-                    //{
-                    //    if (this.writer == null)
-                    //        this.writer = writer;
-                    //}
+                    if (_messageEncoder._optimizeWriteForUTF8 && _writer == null)
+                        _writer = writer;
                 }
             }
         }
@@ -772,5 +827,45 @@ namespace CoreWCF.Channels
     {
         public string contentType;
         public Encoding encoding;
+    }
+
+    internal static class XmlWriterHelper
+    {
+        #region Fields
+
+        private static Func<XmlDictionaryWriter, XmlDictionaryWriter> _coreWriterGetter;
+
+        #endregion
+
+        #region Methods
+
+        internal static XmlDictionaryWriter GetCoreWriter(XmlDictionaryWriter writer)
+        {
+            var coreWriterGetter = _coreWriterGetter;
+
+            if (coreWriterGetter == null)
+            {
+                coreWriterGetter = CreateCoreWriterGetter();
+                _coreWriterGetter = coreWriterGetter;
+            }
+
+            return coreWriterGetter(writer);
+        }
+
+        private static Func<XmlDictionaryWriter, XmlDictionaryWriter> CreateCoreWriterGetter()
+        {
+            const string methodName = "get_CoreWriter";
+            var writerType = typeof(XmlDictionaryWriter).Assembly.GetType("System.Xml.XmlDictionaryAsyncCheckWriter", true);
+            var getMethod = writerType.GetMethod("get_CoreWriter", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+            if (getMethod == null)
+                throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture, "Method {0} Not Found in type {1}", methodName, writerType.Name));
+
+            var parameterExpression = Expression.Parameter(typeof(XmlDictionaryWriter), "writer");
+            var localVariable = Expression.Convert(parameterExpression, writerType);
+            return Expression.Lambda<Func<XmlDictionaryWriter, XmlDictionaryWriter>>(Expression.Call(localVariable, getMethod), parameterExpression).Compile();
+        }
+
+        #endregion
     }
 }
