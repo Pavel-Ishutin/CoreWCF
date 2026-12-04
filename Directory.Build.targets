@@ -34,7 +34,16 @@
 
   <!-- xUnit v3 requires test projects to be executables. Set in targets so that per-project
        IsTestProject overrides (e.g. UnixDomainSocket disabling for net472) are respected. -->
+  <!-- Отключаем упаковку для всех тестовых проектов (IsTestProject задается автоматически через Microsoft.NET.Test.Sdk) -->
   <PropertyGroup Condition="'$(IsTestProject)' == 'true'">
     <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+  </PropertyGroup>
+
+  <!-- Дополнительно отключаем упаковку для проектов по маске имени или пути (тесты, бенчмарки, сэмплы) -->
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('Tests')) Or $(MSBuildProjectName.EndsWith('Test')) Or $(MSBuildProjectDirectory.Contains('Samples')) Or $(MSBuildProjectDirectory.Contains('Benchmark')) Or $(MSBuildProjectName.StartsWith('UnitTests')) Or $(MSBuildProjectName.Contains('Metadata'))">
+    <IsPackable>false</IsPackable>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
   </PropertyGroup>
 </Project>
