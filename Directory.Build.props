@@ -138,7 +138,7 @@
     <RepositoryUrl>https://github.com/Pavel-Ishutin/CoreWCF</RepositoryUrl>
     <PublishRepositoryUrl>false</PublishRepositoryUrl>
     <!-- Встраиваем PDB и исходный код прямо в .nupkg для удобной отладки в VS -->
-    <AllowedOutputExtensionsInPackageBuildOutputFolder>$(AllowedOutputExtensionsInPackageBuildOutputFolder);.pdb</AllowedOutputExtensionsInPackageBuildOutputFolder>
+    <!--<AllowedOutputExtensionsInPackageBuildOutputFolder>$(AllowedOutputExtensionsInPackageBuildOutputFolder);.pdb</AllowedOutputExtensionsInPackageBuildOutputFolder>-->
     <DebugType>portable</DebugType>
     <DebugSymbols>true</DebugSymbols>
     <EmbedAllSources>true</EmbedAllSources>
