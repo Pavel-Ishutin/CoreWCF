@@ -15,12 +15,16 @@
     <PackageVersion Include="IsExternalInit" Version="1.0.3" />
     <PackageVersion Include="Microsoft.AspNetCore" Version="2.3.13" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication" Version="2.3.13" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.Core" Version="2.3.13" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.Abstractions" Version="2.3.13" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.Negotiate" Version="8.0.32" />
     <PackageVersion Include="Microsoft.AspNetCore.Authorization" Version="2.3.13" />
+    <PackageVersion Include="Microsoft.AspNetCore.Cryptography.Internal" Version="2.3.14" />
     <PackageVersion Include="Microsoft.AspNetCore.DataProtection" Version="2.3.13" />
     <PackageVersion Include="Microsoft.AspNetCore.DataProtection.Abstractions" Version="2.3.13" />
     <PackageVersion Include="Microsoft.AspNetCore.Http" Version="2.3.13" />
     <PackageVersion Include="Microsoft.AspNetCore.Http.Features" Version="2.3.13" />
+    <PackageVersion Include="Microsoft.AspNetCore.Http.Extensions" Version="2.3.13" />
     <PackageVersion Include="Microsoft.AspNetCore.Http.Abstractions" Version="2.3.13" />
     <PackageVersion Include="Microsoft.AspNetCore.Hosting" Version="2.3.13" />
     <PackageVersion Include="Microsoft.AspNetCore.Hosting.Abstractions" Version="2.3.13" />
